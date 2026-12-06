@@ -1,125 +1,138 @@
 # LinkShift
 
-Легкий десктоп-инструмент для безопасного переноса тяжелых папок, кэшей и игр на другой диск с помощью `mklink`. Переносит данные через `robocopy` (с правами доступа и атрибутами), ставит на месте исходной папки символическую ссылку (junction / symlink), а программы при этом «думают», что ничего не менялось.
+[Русский](README.ru.md) | English
 
-Офлайн-утилита: без аналитики, серверов и телеметрии. Собрана на [Neutralinojs](https://neutralino.js.org) — исполняемый файл весит единицы мегабайт, интерфейс — чистый HTML/CSS/JS без фреймворков.
+A lightweight desktop tool for safely moving heavy folders, caches, and games to another drive using `mklink`. Data is transferred with `robocopy` (with access rights and attributes), a symbolic link (junction / symlink) is placed where the original folder used to be, and programs keep "thinking" that nothing has changed.
 
-## Интерфейс
+An offline utility: no analytics, no servers, no telemetry. Built on [Neutralinojs](https://neutralino.js.org) — the executable weighs a few megabytes, and the interface is plain HTML/CSS/JS with no frameworks.
 
-Четыре вкладки в стиле Windows 11 (Fluent/Mica: акриловые поверхности, скругления, светлая и тёмная темы с запоминанием выбора):
+## Interface
 
-- **Перенос** — выбор папки (диалог, ручной ввод или Drag-and-Drop прямо в окно), целевой каталог на другом диске, выбор типа ссылки (junction/symlink), подтверждение и пошаговый прогресс-бар с процентами и байтами.
-- **Сканер диска C** — кнопка «Найти тяжелые папки»: кэши Chrome/Edge/Yandex, Telegram Desktop, Discord, шейдеры NVIDIA/AMD/Steam и любые папки в `%LOCALAPPDATA%`/`%APPDATA%` тяжелее заданного порога. Таблица с чекбоксами, пометками «можно переносить / не переносить» и пакетным переносом выбранных папок.
-- **Ссылки на диске** — все junction/symlink в выбранной папке (по умолчанию `%USERPROFILE%`), включая созданные вручную через `mklink` вне приложения: путь, цель, тип, пометка «внешняя» или «создано в LinkShift». Кнопка **«Вернуть как было»** работает и для внешних ссылок: удаляет ссылку и возвращает файлы с целевого диска (если цель недоступна — предлагает удалить только ссылку). Скрытые системные ссылки Windows и `C:\Windows` отфильтрованы.
-- **История** — все созданные приложением ссылки; кнопка **«Вернуть как было»** удаляет ссылку (`rmdir`), возвращает файлы обратно на исходный диск и удаляет запись из истории.
+Four tabs in the Windows 11 style (Fluent/Mica: acrylic surfaces, rounded corners, light and dark themes with the choice remembered):
 
-Переключатель языка **RU/EN** работает без перезагрузки приложения.
+- **Move** — folder selection (dialog, manual input, or Drag-and-Drop right into the window), a target directory on another drive, link type choice (junction/symlink), confirmation, and a step-by-step progress bar with percentages and bytes.
+- **C Drive Scanner** — the "Find heavy folders" button: Chrome/Edge/Yandex caches, Telegram Desktop, Discord, NVIDIA/AMD/Steam shaders, and any folders under `%LOCALAPPDATA%`/`%APPDATA%` heavier than a set threshold. A table with checkboxes, "safe to move / do not move" marks, and batch moving of the selected folders.
+- **Disk Links** — all junctions/symlinks in the selected folder (`%USERPROFILE%` by default), including ones created manually via `mklink` outside the app: path, target, type, and an "external" or "created in LinkShift" mark. The **"Revert to original"** button works for external links too: it removes the link and returns the files from the target drive (if the target is unavailable, it offers to remove only the link). Windows' hidden system links and `C:\Windows` are filtered out.
+- **History** — all links created by the app; the **"Revert to original"** button removes the link (`rmdir`), moves the files back to the original drive, and deletes the entry from history.
 
-## Ключевые возможности
+The **RU/EN** language switcher works without reloading the app.
 
-- **Режим «Перенести и связать»** — безопасная транзакция: проверка места → переименование в `.bak` (проба замка) → копирование `robocopy` → `mklink` → проверка ссылки → удаление `.bak`. Ошибка на любом шаге откатывает всё в исходное состояние.
-- **Защита от потери данных** — папка, занятая запущенной программой, определяется на шаге переименования: копирование даже не начинается.
-- **Сканер игнорирует уже созданные ссылки** (атрибут `ReparsePoint`) — папку нельзя предложить к повторному переносу.
-- **Вкладка «Ссылки на диске»** — инвентаризация всех ссылок (включая созданные вручную) с быстрым обходом дерева на C# без спуска в reparse points — junction-петли Windows исключены по построению; откат внешних ссылок той же транзакцией, что и для ссылок приложения (проверка места → удаление ссылки → `robocopy /MOVE` обратно → очистка пустой цели).
-- **Проверка прав администратора** при запуске и перезапуск через UAC (`Start-Process -Verb RunAs`). Junction (`mklink /J`) работает и без админа; symlink (`/D`) требует прав — без них делается fallback на junction с предупреждением.
-- **UTF-8 без сюрпризов** — все пути (кириллица, пробелы, `%ENV%`) передаются в PowerShell через Base64, вывод консоли принудительно в UTF-8 (`chcp 65001` + `[Console]::OutputEncoding`).
-- **Локализация RU/EN** через JSON-словари.
+## Key features
 
-## Как это работает
+- **"Move and link" mode** — a safe transaction: space check → rename to `.bak` (a lock test) → `robocopy` copy → `mklink` → link verification → `.bak` removal. An error at any step rolls everything back to the original state.
+- **Data loss protection** — a folder locked by a running program is detected at the rename step: the copying does not even start.
+- **The scanner ignores already created links** (the `ReparsePoint` attribute) — such a folder cannot be suggested for a second move.
+- **The "Disk Links" tab** — an inventory of all links (including manually created ones) with a fast C# tree walk that does not descend into reparse points — Windows junction loops are excluded by design; external links are rolled back with the same transaction as app-created links (space check → link removal → `robocopy /MOVE` back → cleanup of the empty target).
+- **Admin rights check** at startup and a restart via UAC (`Start-Process -Verb RunAs`). A junction (`mklink /J`) works without admin rights too; a symlink (`/D`) requires them — without them, it falls back to a junction with a warning.
+- **UTF-8 with no surprises** — all paths (Cyrillic, spaces, `%ENV%`) are passed to PowerShell via Base64, and console output is forced to UTF-8 (`chcp 65001` + `[Console]::OutputEncoding`).
+- **RU/EN localization** via JSON dictionaries.
+
+## How it works
 
 ```
-C:\Тяжелая папка  ── robocopy ──►  D:\LinkShift\Тяжелая папка   (реальные данные)
+C:\Heavy Folder   ── robocopy ──►  D:\LinkShift\Heavy Folder    (real data)
        │
-       └─ mklink /J ──►  C:\Тяжелая папка  →  D:\LinkShift\Тяжелая папка
-                         (junction: программы видят папку как раньше)
+       └─ mklink /J ──►  C:\Heavy Folder  →  D:\LinkShift\Heavy Folder
+                         (junction: programs see the folder as before)
 ```
 
-Транзакция и ее откат реализованы в `resources/js/symlinkManager.js`, сканер — в `resources/js/storageScanner.js`, вся работа с командной строкой Windows — в ASCII-only PowerShell-скриптах `resources/ps/*.ps1` (PowerShell 5.1 читает файлы без BOM в системной кодировке, поэтому все динамические данные приходят в скрипты через Base64).
+The transaction and its rollback are implemented in `resources/js/symlinkManager.js`, the scanner in `resources/js/storageScanner.js`, and all Windows command-line work in the ASCII-only PowerShell scripts `resources/ps/*.ps1` (PowerShell 5.1 reads BOM-less files in the system encoding, so all dynamic data reaches the scripts via Base64).
 
-## Требования
+## Requirements
 
 - Windows 10 / 11 (x64)
-- [Node.js](https://nodejs.org) — только для разработки (CLI `neu`)
-- Права администратора — опциональны, но рекомендуются (полные NTFS ACL через `/COPY:DATS` и `mklink /D`)
+- [Node.js](https://nodejs.org) — needed for development only (the `neu` CLI)
+- Administrator rights — optional, but recommended (full NTFS ACLs via `/COPY:DATS` and `mklink /D`)
 
-## Установка и запуск
+## Installation and running
 
-### Готовая сборка
+### Prebuilt build
 
-1. Скачайте архив для Windows со страницы [Releases](https://github.com/RVMXL/LinkShift/releases) (`linkshift-win_x64.zip`).
-2. Распакуйте в любую папку и запустите `linkshift.exe`.
-3. SmartScreen может предупредить о неизвестном издателе — «Подробнее» → «Выполнить в любом случае» (у приложения нет сертификата подписи).
+1. Download the Windows archive from the [Releases](https://github.com/RVMXL/LinkShift/releases) page (`linkshift-win_x64.zip`).
+2. Unpack it into any folder and run `linkshift.exe`.
+3. SmartScreen may warn about an unknown publisher — "More info" → "Run anyway" (the app has no signing certificate).
 
-### Из исходников
+### From source
 
-1. Установите CLI Neutralinojs:
+1. Install the Neutralinojs CLI:
    ```bash
    npm install -g @neutralinojs/neu
    ```
-2. Скачайте бинарники и клиентскую библиотеку (по версии из `neutralino.config.json`):
+2. Download the binaries and the client library (matching the version from `neutralino.config.json`):
    ```bash
    neu update
    ```
-3. Запуск в режиме разработки:
+3. Run in development mode:
    ```bash
    neu run
    ```
-   или через npm-скрипты: `npm run deps` → `npm run start`.
+   or via npm scripts: `npm run deps` → `npm run start`.
 
-## Сборка из исходников
+## Building from source
 
 ```bash
 neu update
 neu build --release
 ```
 
-Готовые артефакты появятся в `dist/linkshift/` (`linkshift-win_x64.exe` + `resources.neu`). Сборка возможна на любой ОС.
+The finished artifacts appear in `dist/linkshift/` (`linkshift-win_x64.exe` + `resources.neu`). The build can be done on any OS.
 
-## Структура репозитория
+## Repository structure
 
-| Путь | Назначение |
+| Path | Purpose |
 | --- | --- |
-| `neutralino.config.json` | Конфигурация Neutralinojs 6.10.0: разрешения (`os.*`, `filesystem.*`, `window.*`), окно, параметры CLI |
-| `resources/index.html`, `resources/style.css` | Интерфейс: вкладки «Перенос / Сканер диска C / Ссылки на диске / История», Fluent-стиль, темы |
-| `resources/js/ui.js` | Логика интерфейса: роутер, состояние, RU/EN без перезагрузки, прогресс, Drag-and-Drop |
-| `resources/js/symlinkManager.js` | Права админа, транзакция переноса, откат (включая внешние ссылки), история ссылок |
-| `resources/js/storageScanner.js` | Сканер «пожирателей места» и скан всех ссылок на диске |
-| `resources/js/core/exec.js` | Запуск процессов: Base64-аргументы, `-EncodedCommand`, потоковый вывод, таймауты, отмена |
-| `resources/js/core/ps.js` | Реестр PowerShell-скриптов: временные файлы, протокол прогресса `##P##` |
-| `resources/js/core/fsinfo.js` | Размер дерева, свободное место, тип ссылки |
-| `resources/js/core/history.js` | Журнал `links_history.json` в `%APPDATA%\LinkShift` |
-| `resources/js/core/i18n.js` | Локализация RU/EN и ошибки с кодами (`AppError`) |
-| `resources/ps/*.ps1` | ASCII-only скрипты транзакции, сканера и поиска ссылок (PowerShell 5.1) |
-| `resources/locales/ru.json`, `en.json` | Словари интерфейса |
-| `TESTING.md` | Пошаговый план проверки логики на Windows |
+| `neutralino.config.json` | Neutralinojs 6.10.0 configuration: permissions (`os.*`, `filesystem.*`, `window.*`), the window, CLI parameters |
+| `resources/index.html`, `resources/style.css` | Interface: the "Move / C Drive Scanner / Disk Links / History" tabs, Fluent styling, themes |
+| `resources/js/ui.js` | Interface logic: router, state, RU/EN without a reload, progress, Drag-and-Drop |
+| `resources/js/symlinkManager.js` | Admin rights, the move transaction, rollback (including external links), link history |
+| `resources/js/storageScanner.js` | The "space eater" scanner and a scan of all links on the drive |
+| `resources/js/core/exec.js` | Process launching: Base64 arguments, `-EncodedCommand`, streaming output, timeouts, cancellation |
+| `resources/js/core/ps.js` | Registry of PowerShell scripts: temp files, the `##P##` progress protocol |
+| `resources/js/core/fsinfo.js` | Tree size, free space, link type |
+| `resources/js/core/history.js` | The `links_history.json` journal in `%APPDATA%\LinkShift` |
+| `resources/js/core/i18n.js` | RU/EN localization and errors with codes (`AppError`) |
+| `resources/ps/*.ps1` | ASCII-only transaction, scanner, and link-search scripts (PowerShell 5.1) |
+| `resources/locales/ru.json`, `en.json` | Interface dictionaries |
+| `TESTING.md` | A step-by-step plan for verifying the logic on Windows |
+| `docs/` | Per-version release notes: `RELEASE-<version>.md` (EN, release body) + `RELEASE-<version>.ru.md` (RU) |
 
-## Состояние разработки
+## Development status
 
-- ✅ **Спринт 1** — архитектура, конфигурация, системные модули (`symlinkManager.js`, `storageScanner.js`), PowerShell-слой, UTF-8/Base64, история, права админа.
-- ✅ **Спринт 2** — интерфейс Windows 11: вкладки «Перенос», «Сканер диска C», «История», прогресс-бар, Drag-and-Drop, темы, RU/EN.
-- ✅ **Спринт 3** — вкладка «Ссылки на диске»: инвентаризация всех junction/symlink (включая созданные вручную) и их откат; версия 0.1.0.
+- ✅ **Sprint 1** — architecture, configuration, system modules (`symlinkManager.js`, `storageScanner.js`), the PowerShell layer, UTF-8/Base64, history, admin rights.
+- ✅ **Sprint 2** — the Windows 11 interface: the "Move", "C Drive Scanner", and "History" tabs, progress bar, Drag-and-Drop, themes, RU/EN.
+- ✅ **Sprint 3** — the "Disk Links" tab: an inventory of all junctions/symlinks (including manually created ones) and their rollback; version 0.1.0.
 
-## Релизы
+## Releases
 
-- Первая версия — **0.1.0**; все релизы до 1.0 публикуются как **pre-release**.
-- Название релиза — просто `LinkShift <версия>`, без приписок.
-- Дистрибуция — **только Windows**: `mklink`, junction и `robocopy` — технологии NTFS/Windows; на macOS и Linux системный слой (PowerShell-скрипты) недоступен, поэтому сборки для них не публикуются.
+- The first version is **0.1.0**; all releases before 1.0 are published as **pre-release**.
+- The release name is simply `LinkShift <version>`, with nothing extra.
+- Distribution is **Windows only**: `mklink`, junctions, and `robocopy` are NTFS/Windows technologies; on macOS and Linux the system layer (PowerShell scripts) is unavailable, so no builds are published for them.
 
-## Безопасность и ограничения
+## Security and limitations
 
-- Перенос корней дисков, `C:\Windows` и `Program Files` запрещен на уровне валидации.
-- Вложенные ссылки не копируются (`robocopy /XJ`) и не обходятся при замере размеров — ни данные, ни байты не дублируются через чужие junction.
-- Удаление `.bak` выполняется в два прохода: сначала отрываются вложенные reparse points, только потом рекурсивное удаление — классическая ловушка `Remove-Item -Recurse` через junction исключена.
-- Если часть файлов в `.bak` занята и не удалилась, транзакция считается успешной (ссылка уже работает), но `.bak` сохраняется и упоминается в предупреждении — данные продублированы до ручной проверки.
-- robocopy завершается с кодами 0–7 — норма; 8 и выше — ошибка с полным откатом.
-- Приложение не содержит телеметрии и не отправляет данные куда-либо; журнал ссылок хранится только локально.
+- Moving drive roots, `C:\Windows`, and `Program Files` is blocked at the validation level.
+- Nested links are not copied (`robocopy /XJ`) and are not walked when measuring sizes — neither data nor bytes are duplicated through someone else's junction.
+- `.bak` removal runs in two passes: nested reparse points are detached first, and only then comes the recursive deletion — the classic `Remove-Item -Recurse` trap through a junction is excluded.
+- If some files in `.bak` are locked and were not deleted, the transaction still counts as successful (the link already works), but `.bak` is kept and mentioned in a warning — data stays duplicated until checked manually.
+- robocopy exit codes 0–7 are normal; 8 and higher mean an error with a full rollback.
+- The app contains no telemetry and does not send any data anywhere; the link journal is stored locally only.
 
-## Папка данных
+## Data folder
 
-| Что | Путь |
+| What | Path |
 | --- | --- |
-| История ссылок | `%APPDATA%\LinkShift\links_history.json` |
+| Link history | `%APPDATA%\LinkShift\links_history.json` |
 
-## Лицензия
+## License
 
-[Apache-2.0](LICENSE) © 2026 RVMXL. Сторонние компоненты и их лицензии перечислены в [NOTICE](NOTICE) (Neutralinojs — MIT).
+[Apache-2.0](LICENSE) © 2026 RVMXL. Third-party components and their licenses are listed in [NOTICE](NOTICE) (Neutralinojs — MIT).
+
+## Support
+
+If the project turned out to be useful, you can support the author:
+
+* **USDT (TRC-20):** `TCq2uVAyJXj8nhA9vZuE1PPMCVq7zVKUo6`
+* **TON / USDT (TON):** `UQCgJWZwDLIZ9DTHslrPIFtrx1grTxR1I9Hm1hlnnlVtkTnG`
+* **Monero (XMR):** `47bFVBzXMreKg4TFyFWrS6DPGG762dDnb23a2brw7pXxAHztfBBh1EKjTbCNDmUe4i6TsiLjBVB46b9NYZhJ4hL8QhP5oRy`
+* **Bitcoin (BTC):** `bc1qax6cc08q5p0l944de4kapnangzw69nuzd9f53e`
+* **Ethereum (ETH):** `0x72f0d50a7b88cc10D48015135215A2b1BD81AD0E`

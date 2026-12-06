@@ -1,212 +1,211 @@
-# История обновлений LinkShift
+# LinkShift Changelog
 
-Формат — по мотивам [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/);
-версии — [семантическое версионирование](https://semver.org/lang/ru/).
-Все версии до 1.0 считаются pre-release и помечаются так же на странице релиза.
+[Русский](CHANGELOG.ru.md) | English
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versions follow [semantic versioning](https://semver.org/).
+All versions before 1.0 are considered pre-release and are marked as such on the release page as well.
 
 ## [0.1.8] — 2026-11-26
 
-### Исправлено — «Откат: возврат данных» после успешного переноса, .bak не удалён
+### Fixed — "Rollback: restoring data" after a successful move, .bak not deleted
 
-- Причина: пути из drag-drop приходят с косыми чертами (`C:/Users/...`),
-  а `normalizePath` их не преобразовывал. PowerShell такие пути прощает,
-  но сырые .NET API в `remove-link`/`delete-dir` с префиксом `\\?\`
-  трактуют путь буквально — `\\?\C:/...` даёт «Не удалось найти часть
-  пути». Уборка бэкапа падала, далее откат пытался снять ссылку тем же
-  сломанным способом и «восстановить» .bak поверх неубранной ссылки
-  («файл уже существует»).
-- `normalizePath` теперь всегда приводит путь к каноничным обратным
-  чертам; `Get-LongPath` в `_lib.ps1` дополнительно страхует перед
-  добавлением `\\?\`. Заодно чинятся сценарии «Вернуть как было» для
-  старых записей истории с косыми чертами.
+- Cause: paths coming from drag-drop carry forward slashes (`C:/Users/...`),
+  and `normalizePath` did not convert them. PowerShell forgives such paths,
+  but the raw .NET APIs in `remove-link`/`delete-dir` treat a `\\?\`-prefixed
+  path literally — `\\?\C:/...` produces "Could not find a part of the path".
+  Backup cleanup failed, and then the rollback tried to remove the link with
+  the same broken method and "restore" the .bak over the not-yet-removed link
+  ("file already exists").
+- `normalizePath` now always converts paths to canonical backslashes;
+  `Get-LongPath` in `_lib.ps1` adds an extra safety check before prepending
+  `\\?\`. This also fixes the "Revert to original" scenarios for older
+  history entries with forward slashes.
 
-### Изменено — сбой уборки больше не откатывает успешный перенос
+### Changed — a cleanup failure no longer rolls back a successful move
 
-- Раньше крах скрипта удаления .bak проваливался в общий обработчик и
-  запускал бессмысленный откат полностью проверенного переноса (копия и
-  ссылка уже проверены) — теперь это предупреждение «бэкап остался,
-  путь такой-то, можно удалить вручную», а перенос завершается успешно.
-  Путь бэкапа сохраняется в записи истории.
-- При ошибке отката в деталях теперь виден код первопричины
-  (`[ERR_…]`), а не только шаги отката; формулировки ошибок отката и
-  оставленного бэкапа переписаны спокойнее и точнее.
-- Откат больше не пытается переименовать .bak поверх неубранной ссылки
-  (гарантированное «уже существует» убрано из отчёта).
+- Previously, a crash in the .bak removal script fell through to the general
+  handler and started a pointless rollback of a fully verified move (the copy
+  and the link are already verified) — now it is a warning ("the backup is
+  still there, at such-and-such a path, you can delete it manually"), and the
+  move completes successfully. The backup path is stored in the history entry.
+- On a rollback error, the details now show the root-cause code (`[ERR_…]`),
+  not just the rollback steps; the wording of the rollback and leftover-backup
+  errors has been rewritten to be calmer and more precise.
+- The rollback no longer tries to rename the .bak over the not-yet-removed
+  link (the guaranteed "already exists" is gone from the report).
 
 ## [0.1.7] — 2026-11-26
 
-### Исправлено — настоящая причина ошибок копирования (код 16)
+### Fixed — the real cause of the copy errors (code 16)
 
-- Найден корень: Neutralino передаёт командную строку запускаемого процесса
-  как **ANSI**, поэтому путь с кириллицей (типичная пользовательская папка
-  на русской Windows) превращался в кракозябры уже на уровне запуска
-  robocopy — robocopy не находил источник и выходил с кодом 16. Все
-  остальные операции LinkShift давно идут через Base64-аргументы и этой
-  проблемы не имели; копирование было единственным «сырым» спавном.
-- Robocopy теперь запускается внутри PowerShell-обёртки `copy-dir.ps1`
-  с Base64-путями: путь не искажается ни при каком языке имени пользователя.
-- Прогресс копирования работает как раньше (опрос приёмника).
+- Root cause found: Neutralino passes the command line of the spawned process
+  as **ANSI**, so a path with Cyrillic characters (a typical user folder on a
+  Russian Windows) turned into mojibake already at the robocopy launch level —
+  robocopy could not find the source and exited with code 16. All other
+  LinkShift operations have long run through Base64 arguments and never had
+  this problem; copying was the only "raw" spawn.
+- robocopy now runs inside the `copy-dir.ps1` PowerShell wrapper with Base64
+  paths: the path is not corrupted no matter what language the username is in.
+- Copy progress works as before (polling the destination).
 
-### Добавлено — понятные ошибки robocopy (всегда английские)
+### Added — understandable robocopy errors (always in English)
 
-- Подсказка в тосте ошибки теперь строится по языконезависимой строке
-  «ERROR N (0x…)» из лога robocopy и расшифровывается собственной таблицей
-  Win32-кодов на английском: например, «robocopy reported ERROR 2
+- The hint in the error toast is now built from the language-independent
+  "ERROR N (0x…)" string in the robocopy log and decoded with the app's own
+  table of Win32 codes in English: for example, "robocopy reported ERROR 2
   (0x00000002): The system cannot find the file specified — Accessing
-  Source Directory C:\…». Цифровые коды выживают в любой кодировке,
-  поэтому причина видна даже там, где раньше были ромбы.
-- Лог копирования берётся из официального юникодного лога robocopy
-  (`/UNILOG`, UTF-16) — локализованный текст ошибки и путь к проблемному
-  файлу больше не превращаются в кракозябры.
-- То же для ошибки возврата данных.
+  Source Directory C:\…". Numeric codes survive any encoding, so the cause is
+  visible even where there used to be diamonds.
+- The copy log is taken from the official Unicode robocopy log (`/UNILOG`,
+  UTF-16) — the localized error text and the path to the problem file no
+  longer turn into mojibake.
+- The same applies to the data-restoration error.
 
 ## [0.1.6] — 2026-11-25
 
-### Исправлено
-- **Вечная красная плашка после ошибки переноса**: при сбое чип шага
-  («Откат: возврат данных на место» и т.п.) красился, но спиннер продолжал
-  крутиться бесконечно — выглядело как незавершённая работа. Теперь чип
-  статичен (точка вместо вращения), а подпись под шагами меняется на
-  «Операция прервана» (подробности — в уведомлении). Коснулось всех
-  сценариев с ошибкой: перенос, откат ссылок, групповой перенос.
-- **Вероятная причина ошибок robocopy с кодом 16**: экранирование путей
-  съедало хвостовой `\` у корня диска — `"D:\"` превращалось в `"D:"`,
-  а robocopy понимает это как **текущую папку диска**, а не корень
-  (типичный итог — «serious error», код 16). Корни дисков теперь
-  экранируются корректно.
+### Fixed
+- **An endless red banner after a move error**: on failure, the step chip
+  ("Rollback: restoring data to its place" and the like) was colored in, but
+  its spinner kept spinning forever — it looked like unfinished work. Now the
+  chip is static (a dot instead of spinning), and the caption under the steps
+  changes to "Operation interrupted" (details are in the notification). This
+  affected every error scenario: a move, link rollback, batch move.
+- **The likely cause of the robocopy code 16 errors**: path escaping ate the
+  trailing `\` of a drive root — `"D:\"` became `"D:"`, which robocopy reads
+  as the **drive's current folder**, not the root (the typical outcome is
+  "serious error", code 16). Drive roots are now escaped correctly.
 
-### Добавлено
-- **Диагностика robocopy в уведомлении**: при ошибке копирования тост
-  теперь показывает последнюю строку ошибки из вывода robocopy
-  («· Robocopy: …»), чтобы сразу видно было, что именно не понравилось
-  robocopy (нет доступа, путь не найден и т.д.). Также добавляется при
-  ошибке возврата данных.
+### Added
+- **robocopy diagnostics in the notification**: on a copy error, the toast now
+  shows the last error line from the robocopy output ("· Robocopy: …"), so you
+  can immediately see what exactly robocopy disliked (no access, path not
+  found, etc.). It is also added on the data-restoration error.
 
 ## [0.1.5] — 2026-11-18
 
-### Добавлено
-- **Системные ссылки больше не мешают в списке** («Ссылки на диске»):
-  сканер помечает каждую ссылку флагом `isSystem` — по атрибутам
-  Hidden/System (compatibility-джанкшены Windows) и по классическим
-  compat-именам («Application Data», «My Documents», «Local Settings» и
-  т.п.). По умолчанию такие ссылки **скрыты**; тумблер «Показывать
-  системные ссылки» в тулбаре открывает их с бейджем «Системная» и без
-  кнопки «Вернуть как было» — откат системного джанкшена опасен.
-  Настройка запоминается. Подсказка под тулбаром обновлена.
+### Added
+- **System links no longer clutter the list** ("Disk Links"): the scanner tags
+  every link with an `isSystem` flag — based on the Hidden/System attributes
+  (Windows compatibility junctions) and on the classic compat names
+  ("Application Data", "My Documents", "Local Settings", etc.). Such links are
+  **hidden** by default; the "Show system links" toggle in the toolbar reveals
+  them with a "System" badge and without the "Revert to original" button —
+  reverting a system junction is dangerous. The setting is remembered. The
+  hint under the toolbar has been updated.
 
-### Изменено
-- Раньше фильтр сканера пропускал ссылки, у которых был только один из
-  двух атрибутов (Hidden или System) — именно они и попадали в список
-  как «системные, которые я не делал». Теперь ничего не выбрасывается
-  молча: сканер отдаёт всё, классифицирует, а решает UI; после скана в
-  итоговой строке видно, сколько системных ссылок скрыто
-  («скрыто системных ссылок: N»).
+### Changed
+- The scanner filter used to let through links with only one of the two
+  attributes (Hidden or System) — those were exactly the ones that ended up
+  in the list as "system links I didn't make". Now nothing is dropped
+  silently: the scanner returns everything and classifies it, while the UI
+  decides; after a scan, the summary line shows how many system links are
+  hidden ("hidden system links: N").
 
 ## [0.1.4] — 2026-11-17
 
-### Исправлено
-- **Скан доходил до конца, но результат не приходил** («produced no JSON»
-  при exit 0): финальный JSON писался без завершающего перевода строки
-  (`[Console]::Out.Write`), а парсер строк на стороне приложения собирает
-  строки только по `\n` — последняя строка оставалась в буфере и терялась
-  при выходе процесса. Прогресс при этом доходил (он пишется через
-  `WriteLine`) — поэтому «сканирование началось», а результата не было.
-  Теперь: буфер вывода дренируется при завершении процесса (хвост отдаётся
-  как обычная строка), и `Write-Json` пишет с `WriteLine`.
-- E2E-стенд теперь эмулирует именно этот сценарий (финальный JSON без
-  `\n`) — прогон на реальном Neutralino-сервере PASS по обоим сканерам.
+### Fixed
+- **The scan reached the end, but the result never arrived** ("produced no
+  JSON" at exit 0): the final JSON was written without a trailing newline
+  (`[Console]::Out.Write`), while the app-side line parser assembles lines
+  only by `\n` — the last line stayed in the buffer and was lost when the
+  process exited. Progress did arrive (it is written via `WriteLine`) — hence
+  "the scan started", but there was no result. Now: the output buffer is
+  drained when the process exits (the tail is delivered as a regular line),
+  and `Write-Json` writes with `WriteLine`.
+- The E2E test bench now emulates exactly this scenario (a final JSON without
+  `\n`) — a run against the real Neutralino server is PASS for both scanners.
 
-### Интерфейс
-- **Полоски над надписями «Junction» и «Symlink»**: это была точка выбора
-  (`radio-dot`), схлопнувшаяся в вертикальную черту — раскладка карточки
-  на части webview не применялась, и пустой inline-элемент с рамкой
-  рисовался щепкой над заголовком. Точка теперь жёстко круглая
-  (`display:block` + `float:left`; во flex-движке float игнорируется,
-  раскладка не меняется), расстояние между точкой и текстом задаётся
-  margin вместо `gap`.
+### Interface
+- **Bars above the "Junction" and "Symlink" captions**: it was a radio dot
+  (`radio-dot`) collapsed into a vertical line — the card layout did not apply
+  on some webviews, and an empty bordered inline element was drawn as a
+  splinter above the caption. The dot is now forcibly round (`display:block` +
+  `float:left`; the flex engine ignores float, so the layout does not change),
+  and the distance between the dot and the text is set with margin instead of
+  `gap`.
 
 ## [0.1.3] — 2026-11-17
 
-### Исправлено
-- **Корень обеих предыдущих ошибок со сканами**: во временную папку
-  писался только сам скрипт сканера, а обязательный сосед `_lib.ps1`
-  (его скрипт подключает через `. "$PSScriptRoot\_lib.ps1"`) — нет.
-  PowerShell не находил файл и умирал: в 0.1.2 — сразу на строке
-  dot-source, в 0.1.1 — позже, на `Write-Json`. Теперь приложение пишет
-  `_lib.ps1` рядом со скриптом перед каждым запуском.
-- **Чистая диагностика на случай отсутствия `_lib.ps1`**: каждый скрипт
-  перед подключением проверяет наличие библиотеки и возвращает
-  машиночитаемую ошибку («_lib.ps1 was not written next to the script»),
-  которая показывается в интерфейсе, вместо нечитаемого
-  `CommandNotFoundException`.
+### Fixed
+- **The root of both previous scan errors**: only the scanner script itself
+  was written to the temp folder, while its mandatory neighbor `_lib.ps1`
+  (which each script dot-sources via `. "$PSScriptRoot\_lib.ps1"`) was not.
+  PowerShell could not find the file and died: in 0.1.2 — immediately at the
+  dot-source line, in 0.1.1 — later, at `Write-Json`. The app now writes
+  `_lib.ps1` next to the script before every run.
+- **Clean diagnostics in case `_lib.ps1` is missing**: before dot-sourcing,
+  each script checks that the library exists and returns a machine-readable
+  error ("_lib.ps1 was not written next to the script") which is shown in the
+  interface, instead of an unreadable `CommandNotFoundException`.
 
-### Почему этого не поймали тесты раньше
-- Локальный стенд эмулирует вывод PowerShell-скриптов (без их выполнения),
-  поэтому отсутствие соседнего файла не проявлялось. Честно помечаем:
-  полный прогон на реальном PowerShell 5.1 возможен только на Windows.
+### Why the tests did not catch this earlier
+- The local test bench emulates the output of the PowerShell scripts (without
+  executing them), so the missing neighbor file never showed up. To be honest:
+  a full run on real PowerShell 5.1 is only possible on Windows.
 
 ## [0.1.2] — 2026-11-17
 
-### Исправлено
-- **Сканы падали на этапе вывода результата** («produced no JSON», в
-  деталях — `CommandNotFoundException` на `Write-Json`): PowerShell,
-  запущенный из GUI-приложения без консоли, выбрасывал исключение при
-  установке кодировки вывода (`[Console]::OutputEncoding`) в начале
-  `_lib.ps1`; исключение обрывало загрузку библиотеки, и функции вывода
-  не определялись. Сеттер обёрнут в try/catch.
-- **Admin-проверка падала по той же причине** (тот же сеттер в префиксе
-  инлайн-скрипта) — отсюда подсказка «запустите от администратора» на машинах,
-  где права уже были. Обёрнута в try/catch.
-- **Ошибки PowerShell теперь доезжают как результат**: добавлена trap-сеть —
-  любая терминирующая ошибка скрипта возвращается по stdout как
-  `{ok:false, message}` и показывается в интерфейсе локализованным текстом,
-  вместо «produced no JSON».
-- **Страховка при неполной загрузке `_lib.ps1`**: каждый скрипт после
-  dot-source проверяет наличие функций и возвращает машиночитаемую ошибку,
-  а не падает с `CommandNotFoundException` на финальной строке.
+### Fixed
+- **Scans crashed at the result-output stage** ("produced no JSON", with
+  `CommandNotFoundException` on `Write-Json` in the details): PowerShell
+  launched from a GUI app without a console threw an exception when setting
+  the output encoding (`[Console]::OutputEncoding`) at the top of `_lib.ps1`;
+  the exception cut the library load short, and the output functions were
+  never defined. The setter is now wrapped in try/catch.
+- **The admin check failed for the same reason** (the same setter in the
+  inline script prefix) — hence the "run as administrator" hint on machines
+  that already had the rights. Wrapped in try/catch as well.
+- **PowerShell errors now arrive as a result**: a trap net was added — any
+  terminating script error is returned over stdout as `{ok:false, message}`
+  and shown in the interface as localized text, instead of "produced no JSON".
+- **A safety net for an incomplete `_lib.ps1` load**: after the dot-source,
+  each script checks that the functions exist and returns a machine-readable
+  error instead of crashing with `CommandNotFoundException` on the final line.
 
-### Известное ограничение
-- Если сеттер кодировки не сработал (машина без консоли), текст в stderr
-  идёт в системной кодировке и может отображаться ромбами; на результат
-  скана это не влияет — значимый текст ошибки теперь передаётся через JSON.
+### Known limitation
+- If the encoding setter did not work (a machine without a console), the
+  stderr text comes in the system encoding and may display as diamonds; this
+  does not affect the scan result — the meaningful error text is now passed
+  via JSON.
 
 ## [0.1.1] — 2026-11-17
 
-### Исправлено
-- **Сканы зависали намертво**: при завершении PowerShell промис не
-  разрешался (TypeError в обработчике событий при снятии подписки), кнопки
-  оставались неактивными навсегда. Теперь промис разрешается гарантированно:
-  исправлена ошибка + добавлен страховочный опрос процессов каждые 2 с,
-  даже если событие завершения потеряно.
-- **PowerShell мгновенно умирал на частях систем**: командная строка
-  передавалась в CreateProcess как ANSI, и путь с кириллицей (профиль в
-  %TEMP%, русский юзернейм) превращался в нечитаемый мусор. Временные
-  скрипты теперь пишутся в `C:\Users\Public\LinkShift_tmp` — путь всегда
-  ASCII; при недоступности — фолбэк на %TEMP%.
-- **Кнопка «Остановить» не работала**: стиль интерфейса глушил её во время
-  выполнения, а `runScript` не пробрасывал отмену во внутренний процесс.
-  Теперь кнопка активна во время скана и останавливает его сразу.
-- **Ошибки показывались как «ERR_internal: ERR_internal»**: внутреннее
-  свойство `message` затеняло локализованный геттер, и в тост попадал голый
-  код ошибки. Теперь текст ошибок локализуется и содержит диагностику —
-  включая stderr, если PowerShell завершился с ошибкой.
-- Статусная строка сканера очищается при ошибке операции.
-- Отладочные devtools отключены в релизной сборке; убран 404 favicon.
+### Fixed
+- **Scans froze for good**: when PowerShell exited, the promise was never
+  resolved (a TypeError in the event handler while unsubscribing), and the
+  buttons stayed disabled forever. The promise is now guaranteed to resolve:
+  the bug is fixed + a fallback process poll every 2 s was added, even if the
+  exit event is lost.
+- **PowerShell died instantly on some systems**: the command line was passed
+  to CreateProcess as ANSI, and a path with Cyrillic characters (a profile in
+  %TEMP%, a Russian username) turned into unreadable garbage. Temp scripts are
+  now written to `C:\Users\Public\LinkShift_tmp` — the path is always ASCII;
+  if unavailable, it falls back to %TEMP%.
+- **The "Stop" button did not work**: the UI style disabled it while running,
+  and `runScript` did not propagate the cancellation to the inner process. The
+  button is now active during a scan and stops it immediately.
+- **Errors were shown as "ERR_internal: ERR_internal"**: an internal
+  `message` property shadowed the localized getter, and the toast got the bare
+  error code. Error texts are now localized and include diagnostics —
+  including stderr when PowerShell exited with an error.
+- The scanner status line is cleared on an operation error.
+- Debug devtools are disabled in the release build; the 404 favicon is gone.
 
-### Прочее
-- Обновления собираются в Release (ZIP) с патчем версии в EXE-ресурсах;
-  SHA-256 ассета публикуется в теле релиза и в этой таблице.
+### Other
+- Updates are built in Release (ZIP) with the version patched into the EXE
+  resources; the asset's SHA-256 is published in the release body and in this
+  table.
 
 ## [0.1.0] — 2026-11-16
 
-### Добавлено
-- Перенос папок с автоматическим созданием junction (mklink /J) или
-  символической ссылки (mklink /D) с проверкой и откатом при сбое.
-- Сканер диска C: — поиск крупных папок (игнорируются системные каталоги,
-  Windows-дерево и ссылки) с категоризацией и пометкой «безопасно ли
-  перемещать».
-- «Ссылки на диске» — обход дерева без рекурсии в точки повторного разбора
-  (защита от циклов junction), отображение типа и цели каждой ссылки.
-- История операций (внутреннее хранилище), повторная ссылка из истории.
-- Тема светлая/тёмная, интерфейс на русском и английском с переключением
-  на ходу, автозапуск от администратора с подсказкой при недостающих правах.
+### Added
+- Moving folders with automatic creation of a junction (mklink /J) or a
+  symbolic link (mklink /D), with verification and rollback on failure.
+- C drive scanner — search for large folders (system directories, the Windows
+  tree, and links are ignored) with categorization and a "safe to move" mark.
+- "Disk Links" — a tree walk without recursing into reparse points (protection
+  against junction loops), showing the type and target of every link.
+- Operation history (internal storage), re-creating a link from history.
+- Light/dark theme, a Russian and English interface with switching on the fly,
+  auto-start as administrator with a hint when rights are missing.
