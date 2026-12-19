@@ -30,8 +30,21 @@ async function getFilePath() {
 }
 
 async function ensureDir() {
-    // createDirectory в Neutralinojs создает каталоги рекурсивно.
-    await Neutralino.filesystem.createDirectory(await getDataDir());
+    const dir = await getDataDir();
+    try {
+        await Neutralino.filesystem.createDirectory(dir);
+    } catch {
+        // NE_FS_DIRCRER: Neutralino возвращает ошибку и для УЖЕ СОДЕРЖАЩЕГОСЯ
+        // каталога - std::filesystem::create_directories возвращает false,
+        // если путь существует, а сервер трактует false как сбой. После
+        // первой же удачной записи ensureDir падал на каждом сохранении.
+        // Проверяем фактическое наличие каталога, а не результат create.
+        let st = null;
+        try { st = await Neutralino.filesystem.getStats(dir); } catch { /* пути нет */ }
+        if (!st || !st.isDirectory) {
+            throw new AppError('ERR_HISTORY_WRITE', { details: `directory not available: ${dir}` });
+        }
+    }
 }
 
 async function load() {
@@ -50,11 +63,17 @@ async function load() {
 }
 
 async function save() {
-    await ensureDir();
-    await Neutralino.filesystem.writeFile(
-        await getFilePath(),
-        JSON.stringify(cachedDb, null, 2),
-    );
+    try {
+        await ensureDir();
+        await Neutralino.filesystem.writeFile(
+            await getFilePath(),
+            JSON.stringify(cachedDb, null, 2),
+        );
+    } catch (e) {
+        if (e instanceof AppError) throw e;
+        const raw = JSON.stringify(e && typeof e === 'object' ? { code: e.code, message: e.message } : String(e));
+        throw new AppError('ERR_HISTORY_WRITE', { details: raw });
+    }
 }
 
 /** Все записи журнала. */

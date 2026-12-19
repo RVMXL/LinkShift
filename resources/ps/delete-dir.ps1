@@ -26,6 +26,18 @@ if (-not (Get-Command 'Write-Json' -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
+# Maps common .NET delete failures to short English reasons; unknown ones
+# fall back to a language-independent Windows error code (0x8007xxxx).
+function Get-DeleteReason($ex) {
+    switch ($ex.HResult) {
+        -2147024891 { return 'Access is denied' }                                          # 0x80070005
+        -2147024864 { return 'The file is in use by another process (sharing violation)' } # 0x80070020
+        -2147024751 { return 'The directory is not empty' }                                # 0x80070091
+        -2147024802 { return 'The directory name is invalid' }                             # 0x8007007B
+    }
+    return ('Windows error 0x{0:X8}' -f $ex.HResult)
+}
+
 $path = ConvertFrom-B64 $args[0]
 
 try {
@@ -69,13 +81,29 @@ try {
         } catch { }
     }
 
-    # Phase 2: delete real directories bottom-up.
+    # Phase 2: delete real directories bottom-up. Failures are collected,
+    # not swallowed silently: the user needs the actual reason. Freshly
+    # copied files are often held for a short while by antivirus/indexer
+    # (sharing violation), so one retry pass with a short pause follows.
+    $lastReason = ''
+    $failed = New-Object 'System.Collections.Generic.List[string]'
     for ($i = $pending.Count - 1; $i -ge 0; $i--) {
-        try { [System.IO.Directory]::Delete($pending[$i], $false) } catch { }
+        try { [System.IO.Directory]::Delete($pending[$i], $false) }
+        catch {
+            $lastReason = Get-DeleteReason $_.Exception
+            $failed.Add($pending[$i])
+        }
+    }
+    if ($failed.Count -gt 0) {
+        Start-Sleep -Milliseconds 600
+        for ($i = $failed.Count - 1; $i -ge 0; $i--) {
+            try { [System.IO.Directory]::Delete($failed[$i], $false) }
+            catch { $lastReason = Get-DeleteReason $_.Exception }
+        }
     }
 
     if ([System.IO.Directory]::Exists($long)) {
-        Write-Json @{ ok = $false; path = $path; error = 'partially-locked'; message = 'Some files are locked and were left in place' }
+        Write-Json @{ ok = $false; path = $path; error = 'partially-locked'; message = 'Some files could not be deleted (last error: ' + $lastReason + ')' }
     } else {
         Write-Json @{ ok = $true; path = $path }
     }

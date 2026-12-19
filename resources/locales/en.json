@@ -139,11 +139,13 @@
   "ERR_REVERT_STATE_UNEXPECTED": "Unexpected folder state; the revert was stopped for safety: {details}",
   "ERR_REVERT_MOVE_FAILED": "The revert was interrupted (exit code {exitCode}). Files remain in the target folder{hint}",
   "ERR_SCAN_FAILED": "The scan failed: {details}",
+  "ERR_HISTORY_WRITE": "Failed to write the link history: {details}. The move result is not affected.",
 
   "WARN_SOURCE_CONTAINS_LINKS": "{count} link(s) found inside the source folder; they were not copied (robocopy /XJ) and will remain in .bak",
   "WARN_COPY_ACL_SKIPPED": "No administrator rights: NTFS permissions were not fully copied (/COPY:DAT was used)",
   "WARN_SYMLINK_FALLBACK": "No administrator rights: a junction (mklink /J) was created instead of a symlink",
   "WARN_BAK_KEPT": "The .bak backup was not deleted (some files are locked) and remains at: {path}. The data has been moved — it is safe to delete this folder manually.",
+  "WARN_HISTORY_FAILED": "The move succeeded, but the link history entry was not saved ({details}). The \"Restore as it was\" button will not find this link automatically.",
   "WARN_TARGET_NOT_EMPTY": "The target folder is not empty and was left untouched: {path}",
 
   "reason.process_running": "The application is running: {process}.exe — close it before moving",

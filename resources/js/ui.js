@@ -288,7 +288,7 @@ async function runTransfer(sourcePath, targetParent, { silent = false } = {}) {
     });
     stepDone('done');
     setBar(1, 1);
-    if (!silent) toast(i18n.t('ui.transfer.success', { path: result.entry.targetPath }), 'ok');
+    if (!silent) toast(i18n.t('ui.transfer.success', { path: result.entry?.targetPath ?? result.targetPath }), 'ok');
     for (const w of result.warnings) toast(w, 'warn');
     return result;
 }

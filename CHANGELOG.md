@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [semantic versioning](https://semver.org/).
 All versions before 1.0 are considered pre-release and are marked as such on the release page as well.
 
+## [0.1.9] — 2026-12-19
+
+### Fixed — a successful move was rolled back by a history-write failure
+
+- Cause: the Neutralino API `createDirectory` reports an error when the
+  folder already exists. The link-history bookkeeping (creating
+  `%APPDATA%\LinkShift`) hit this on every move after the very first one:
+  the raw error fell into the general handler, the automatic rollback
+  kicked in — it deleted the freshly created link, restored the `.bak`
+  to the original place and sometimes failed to delete the partial copy
+  on the target drive ("Some files are locked…"). The result looked like
+  a data-moving failure: files on the target drive, the original folder
+  back at the source, no link — and an `ERR_ROLLBACK_FAILED` toast that
+  hid the root cause.
+- The history folder check now tolerates an existing directory, and a
+  history-write failure can no longer roll back a verified move: the
+  move completes and shows a warning that the entry was not saved (the
+  "Restore as it was" button will not find this link automatically).
+
+### Changed — precise cleanup diagnostics
+
+- The backup-cleanup script no longer reports a blanket "Some files are
+  locked": it returns the actual reason (access denied, sharing violation
+  and others — as a language-independent Windows error code) and makes
+  one retry pass for files briefly held by the antivirus or the indexer.
+
 ## [0.1.8] — 2026-11-26
 
 ### Fixed — "Rollback: restoring data" after a successful move, .bak not deleted

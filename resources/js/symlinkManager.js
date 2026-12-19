@@ -449,19 +449,30 @@ export async function moveAndLink(options = {}) {
             warnings.push(t('WARN_BAK_KEPT', { path: bakPath }));
         }
 
-        const entry = await history.add({
-            originalPath: src,
-            targetPath: dest,
-            bakPath: bakKept,
-            linkType: effectiveType,
-            drive: space.drive,
-            sizeBytes: Number(size.bytes ?? 0),
-            files: Number(size.files ?? 0),
-            status: 'active',
-        });
+        // Сбой журнала НЕ откатывает успешный перенос: копия, ссылка и уборка
+        // уже проверены. Раньше сырое исключение из history.add проваливалось
+        // в общий catch и уничтожало работающий результат: откат удалял ссылку,
+        // возвращал .bak, а частичную копию на целевом диске иногда не успевал
+        // удалить ("files are locked"). Теперь это предупреждение.
+        let entry = null;
+        try {
+            entry = await history.add({
+                originalPath: src,
+                targetPath: dest,
+                bakPath: bakKept,
+                linkType: effectiveType,
+                drive: space.drive,
+                sizeBytes: Number(size.bytes ?? 0),
+                files: Number(size.files ?? 0),
+                status: 'active',
+            });
+        } catch (he) {
+            const details = isAppError(he) ? he.message : String((he && he.message) || he);
+            warnings.push(t('WARN_HISTORY_FAILED', { details }));
+        }
 
         emit('done', { entry, warnings });
-        return { ok: true, entry, warnings, robocopyExitCode: copyRes.exitCode };
+        return { ok: true, entry, targetPath: dest, warnings, robocopyExitCode: copyRes.exitCode };
     } catch (e) {
         emit('rollback', { code: e instanceof AppError ? e.code : 'ERR_INTERNAL' });
         const rb = await rollbackAfterFailure({ src, bakPath, dest, linkCreated });
