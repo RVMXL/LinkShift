@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [semantic versioning](https://semver.org/).
 All versions before 1.0 are considered pre-release and are marked as such on the release page as well.
 
+## [0.2.0] — 2026-12-21
+
+### Fixed — "Restore as it was" failed on every attempt with `ERR_INTERNAL`
+
+- Cause: the revert routine called `history.load`, an internal
+  (non-exported) function of the history module. Every attempt to
+  restore a moved folder — from the link history or from the
+  "Links on drives" tab — crashed before the history entry was even
+  read: `ERR_INTERNAL: history.load is not a function`, and nothing
+  happened to the link or to the folders.
+- The revert now resolves the history record through the module's
+  public API (`findById` by record id, then `findByOriginalPath` by
+  the original folder path). The restore transaction itself (removing
+  the link, moving the data back with `robocopy /MOVE`, cleaning up
+  the emptied target, deleting the history entry) was already correct
+  and now actually runs.
+
 ## [0.1.9] — 2026-12-19
 
 ### Fixed — a successful move was rolled back by a history-write failure

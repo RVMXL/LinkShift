@@ -502,9 +502,11 @@ export async function revertLink(idOrPath, { onStep = null, onProgress = null } 
     };
     const warnings = [];
 
-    const db = await history.load();
+    // history.load — внутренняя функция модуля и не входит в его публичный
+    // API; вызов несуществующего метода ронял «Вернуть как было» с
+    // ERR_INTERNAL: history.load is not a function ещё до чтения записи.
     const key = String(idOrPath ?? '');
-    let entry = db.entries.find((e) => e.id === key) ?? null;
+    let entry = await history.findById(key);
     if (!entry) entry = await history.findByOriginalPath(normalizePath(key));
     if (!entry) throw new AppError('ERR_NOT_IN_HISTORY', { path: key });
 
